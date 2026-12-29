@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Clean UTF-8 BOM and fix newline escapes
+      - name: Clean UTF-8 BOM and fix Kotlin escapes
         run: |
           find SignageKioskWiFi -type f \( -name "*.gradle" -o -name "*.properties" -o -name "*.xml" -o -name "*.kt" \) -exec sed -i '1s/^\xEF\xBB\xBF//' {} +
           python3 - << 'EOF'
@@ -34,9 +34,10 @@ jobs:
           s = re.sub(r'joinToString\("\s+"\)', 'joinToString("\\\\n")', s)
           open(p, "w", encoding="utf-8").write(s)
 
-          # 3. Fix LocalUploadServer.kt HTTP header & readLineAscii escapes
+          # 3. Fix LocalUploadServer.kt HTTP header, readLineAscii & escapeHtml quote
           p = f"{base}/LocalUploadServer.kt"
           s = open(p, "r", encoding="utf-8").read()
+          s = s.replace('replace(""", "&quot;")', 'replace("\\"", "&quot;")')
           s = re.sub(r'Max-Age=86400\s+"', 'Max-Age=86400\\\\r\\\\n"', s)
           s = re.sub(r'Max-Age=0\s+"', 'Max-Age=0\\\\r\\\\n"', s)
           s = re.sub(r"if \(b == '\s+'\.code\) return sb\.toString\(\)\.trimEnd\('\s+'\)", "if (b == '\\\\n'.code) return sb.toString().trimEnd('\\\\r')", s)
@@ -47,7 +48,7 @@ jobs:
               flags=re.S
           )
           open(p, "w", encoding="utf-8").write(s)
-          print("Patched Kotlin files cleanly!")
+          print("All Kotlin files patched cleanly!")
           EOF
       - uses: actions/setup-java@v4
         with:
