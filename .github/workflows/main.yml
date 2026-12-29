@@ -1,0 +1,32 @@
+name: Build Happy Life Digital v2 APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clean UTF-8 BOM
+        run: find SignageKioskWiFi -type f \( -name "*.gradle" -o -name "*.properties" -o -name "*.xml" -o -name "*.kt" \) -exec sed -i '1s/^\xEF\xBB\xBF//' {} +
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Ensure Android SDK 34 is installed
+        run: |
+          SDKM=$(command -v sdkmanager || ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -n 1)
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-34" "build-tools;34.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - run: gradle assembleDebug --no-daemon
+        working-directory: SignageKioskWiFi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Happy-Life-Digital-v2-APK
+          path: SignageKioskWiFi/app/build/outputs/apk/debug/app-debug.apk
