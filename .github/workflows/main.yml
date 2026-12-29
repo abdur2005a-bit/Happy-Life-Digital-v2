@@ -10,8 +10,45 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Clean UTF-8 BOM
-        run: find SignageKioskWiFi -type f \( -name "*.gradle" -o -name "*.properties" -o -name "*.xml" -o -name "*.kt" \) -exec sed -i '1s/^\xEF\xBB\xBF//' {} +
+      - name: Clean UTF-8 BOM and fix newline escapes
+        run: |
+          find SignageKioskWiFi -type f \( -name "*.gradle" -o -name "*.properties" -o -name "*.xml" -o -name "*.kt" \) -exec sed -i '1s/^\xEF\xBB\xBF//' {} +
+          python3 - << 'EOF'
+          import re
+          base = "SignageKioskWiFi/app/src/main/java/com/cleantv/signage"
+
+          # 1. Fix MainActivity.kt emptyMessage string
+          p = f"{base}/MainActivity.kt"
+          s = open(p, "r", encoding="utf-8").read()
+          s = re.sub(
+              r'emptyMessage\.text\s*=\s*"ফোনের ব্রাউজার.*?\$\{SignagePrefs\.DEFAULT_PIN\}"',
+              'emptyMessage.text = "ফোনের ব্রাউজার থেকে ভিডিও বা ছবি আপলোড করুন:\\\\n\\\\nhttp://${uploadServer.getLocalIpAddress()}:8080\\\\n\\\\nPIN: ${SignagePrefs.DEFAULT_PIN}"',
+              s,
+              flags=re.S
+          )
+          open(p, "w", encoding="utf-8").write(s)
+
+          # 2. Fix SignagePrefs.kt joinToString("\n")
+          p = f"{base}/SignagePrefs.kt"
+          s = open(p, "r", encoding="utf-8").read()
+          s = re.sub(r'joinToString\("\s+"\)', 'joinToString("\\\\n")', s)
+          open(p, "w", encoding="utf-8").write(s)
+
+          # 3. Fix LocalUploadServer.kt HTTP header & readLineAscii escapes
+          p = f"{base}/LocalUploadServer.kt"
+          s = open(p, "r", encoding="utf-8").read()
+          s = re.sub(r'Max-Age=86400\s+"', 'Max-Age=86400\\\\r\\\\n"', s)
+          s = re.sub(r'Max-Age=0\s+"', 'Max-Age=0\\\\r\\\\n"', s)
+          s = re.sub(r"if \(b == '\s+'\.code\) return sb\.toString\(\)\.trimEnd\('\s+'\)", "if (b == '\\\\n'.code) return sb.toString().trimEnd('\\\\r')", s)
+          s = re.sub(
+              r'"HTTP/1\.1 \$code \$reason.*?Connection: close\s+"',
+              '"HTTP/1.1 $code $reason\\\\r\\\\nContent-Type: $type\\\\r\\\\nContent-Length: ${bytes.size}\\\\r\\\\n${extraHeaders}Connection: close\\\\r\\\\n\\\\r\\\\n"',
+              s,
+              flags=re.S
+          )
+          open(p, "w", encoding="utf-8").write(s)
+          print("Patched Kotlin files cleanly!")
+          EOF
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
